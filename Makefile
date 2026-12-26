@@ -18,13 +18,19 @@ build/%.o: src/%.cpp | build
 build:
 	mkdir -p $@
 
-test: build/test_input
+TESTS := build/test_input build/test_event_log
+
+test: $(TESTS)
 	./build/test_input
+	./build/test_event_log
 
 build/test_input: tests/test_input.cpp build/input.o | build
-	$(CXX) $(CXXFLAGS) $^ -o $@
+	$(CXX) $(CXXFLAGS) $(filter %.cpp %.o,$^) -o $@
+
+build/test_event_log: tests/test_event_log.cpp build/event_log.o | build
+	$(CXX) $(CXXFLAGS) $(filter %.cpp %.o,$^) -o $@
 
 clean:
 	rm -rf build minijudge
 
--include $(OBJS:.o=.d)
+-include $(wildcard build/*.d)
