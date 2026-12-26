@@ -4,6 +4,7 @@
 
 #include "config.hpp"
 #include "counter.hpp"
+#include "input.hpp"
 
 int main(int argc, char* argv[]) {
     try {
@@ -11,7 +12,8 @@ int main(int argc, char* argv[]) {
             run_counter_demo();
             return 0;
         }
-        parse_args(argc, argv);
+        const Config config = parse_args(argc, argv);
+        load_workload(config.input);
         std::cerr << "error: judging is not implemented yet\n";
         return 1;
     } catch (const std::exception& e) {

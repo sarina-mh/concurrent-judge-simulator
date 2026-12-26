@@ -5,7 +5,7 @@ LDFLAGS  := -pthread
 SRCS := $(wildcard src/*.cpp)
 OBJS := $(SRCS:src/%.cpp=build/%.o)
 
-.PHONY: all clean
+.PHONY: all clean test
 
 all: minijudge
 
@@ -17,6 +17,12 @@ build/%.o: src/%.cpp | build
 
 build:
 	mkdir -p $@
+
+test: build/test_input
+	./build/test_input
+
+build/test_input: tests/test_input.cpp build/input.o | build
+	$(CXX) $(CXXFLAGS) $^ -o $@
 
 clean:
 	rm -rf build minijudge
