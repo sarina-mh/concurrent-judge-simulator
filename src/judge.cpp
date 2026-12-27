@@ -8,6 +8,7 @@
 #include <thread>
 
 #include "bounded_queue.hpp"
+#include "resources.hpp"
 
 namespace {
 
@@ -27,7 +28,8 @@ void produce(int producer, const Config& config, const std::vector<Submission>& 
     }
 }
 
-void work(int worker, BoundedQueue& queue, Scoreboard& board, EventLog& log) {
+void work(int worker, Mode mode, BoundedQueue& queue, SlotGate& slots, ResourceMonitor& resources,
+          Scoreboard& board, EventLog& log) {
     while (true) {
         const Job job = queue.pop(worker);
         const Submission& s = job.submission;
@@ -36,11 +38,17 @@ void work(int worker, BoundedQueue& queue, Scoreboard& board, EventLog& log) {
         const double dequeued = log.now_ms();
         log.record(Event::Request, s.id, worker, s.cpu, s.mem, s.gpu);
 
+        if (mode == Mode::Slots) slots.acquire(s.id, worker);
+        else resources.acquire(s, worker);
+
         const double started = log.now_ms();
         log.record(Event::RunStart, s.id, worker);
         std::this_thread::sleep_for(std::chrono::milliseconds(s.duration_ms));  // the judging
         const double ended = log.now_ms();
         log.record(Event::RunEnd, s.id, worker);
+
+        if (mode == Mode::Slots) slots.release(s.id, worker);
+        else resources.release(s, worker);
 
         Result result;
         result.submission = s;
@@ -57,13 +65,15 @@ void work(int worker, BoundedQueue& queue, Scoreboard& board, EventLog& log) {
 
 RunReport run_judge(const Config& config, const std::vector<Submission>& submissions, EventLog& log) {
     BoundedQueue queue(config.queue, log);
+    SlotGate slots(config.slots, log);
+    ResourceMonitor resources({config.cpu, config.mem, config.gpu}, log);
     Scoreboard board(log);
     std::atomic<int> rejected{0};
     const double start = log.now_ms();
 
     std::vector<std::jthread> workers;
     for (int w = 0; w < config.workers; ++w) {
-        workers.emplace_back(work, w, std::ref(queue), std::ref(board), std::ref(log));
+        workers.emplace_back(work, w, config.mode, std::ref(queue), std::ref(slots), std::ref(resources), std::ref(board), std::ref(log));
     }
     {
         std::vector<std::jthread> producers;

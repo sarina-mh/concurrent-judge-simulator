@@ -18,7 +18,6 @@ int main(int argc, char* argv[]) {
         const auto submissions = load_workload(config.input);
         std::filesystem::create_directories(config.out);
 
-        std::cerr << "warning: --mode limits are not enforced yet\n";
         if (config.board == Board::Rw) std::cerr << "warning: --board rw is not implemented yet, using global\n";
 
         EventLog log;

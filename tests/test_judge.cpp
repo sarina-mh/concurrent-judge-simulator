@@ -21,8 +21,7 @@ void check(bool ok, const std::string& what) {
 
 // Runs one workload and checks the results and the event log against the input.
 void run(const std::string& workload, const Config& c) {
-    const std::string name = workload + " q=" + std::to_string(c.queue) +
-                             " w=" + std::to_string(c.workers) + " gpu=" + std::to_string(c.gpu);
+    const std::string name = workload + (c.mode == Mode::Slots ? " slots" : " multi") + " q=" + std::to_string(c.queue) + " w=" + std::to_string(c.workers) + " gpu=" + std::to_string(c.gpu);
     const auto input = load_workload("workloads/" + workload + ".csv");
     EventLog log;
     const RunReport report = run_judge(c, input, log);
@@ -53,14 +52,34 @@ void run(const std::string& workload, const Config& c) {
     std::map<int, std::string> history;
     std::string line;
     std::getline(in, line);
+    std::map<int, Submission> by_id;
+    for (const auto& s : input) by_id[s.id] = s;
+    int active = 0, cpu = 0, mem = 0, gpu = 0;
     while (std::getline(in, line)) {
         std::istringstream row(line);
-        std::string time, event, id, thread, size;
+        std::string time, event, id, thread, size, b, c_value;
         std::getline(row, time, ',');
         std::getline(row, event, ',');
         std::getline(row, id, ',');
         std::getline(row, thread, ',');
         std::getline(row, size, ',');
+        std::getline(row, b, ',');
+        std::getline(row, c_value, ',');
+        if (event == "slot_acquire" || event == "slot_release") {
+            active += event == "slot_acquire" ? 1 : -1;
+            check(std::stoi(size) == active && active >= 0 && active <= c.slots, name + ": slots " + line);
+        }
+        if (event == "resource_acquire" || event == "resource_release") {
+            const int sign = event == "resource_acquire" ? 1 : -1;
+            const Submission& s = by_id[std::stoi(id)];
+            cpu += sign * s.cpu;
+            mem += sign * s.mem;
+            gpu += sign * s.gpu;
+            check(std::stoi(size) == cpu && std::stoi(b) == mem && std::stoi(c_value) == gpu,
+                  name + ": usage " + line);
+            check(cpu >= 0 && cpu <= c.cpu && mem >= 0 && mem <= c.mem && gpu >= 0 && gpu <= c.gpu,
+                  name + ": over capacity " + line);
+        }
         if (event == "enqueue" || event == "dequeue") {
             check(std::stoi(size) <= c.queue, name + ": queue over capacity");
         }
@@ -68,11 +87,14 @@ void run(const std::string& workload, const Config& c) {
     }
     for (const auto& s : input) {
         const std::string want = is_feasible(s, c)
-            ? "submit enqueue dequeue request run_start run_end commit "
+            ? (c.mode == Mode::Slots
+                   ? "submit enqueue dequeue request slot_acquire run_start run_end slot_release commit "
+                   : "submit enqueue dequeue request resource_acquire run_start run_end resource_release commit ")
             : "reject ";
         // enqueue is logged by the queue after submit, so the order is fixed.
         check(history[s.id] == want, name + ": id " + std::to_string(s.id) + " got " + history[s.id]);
     }
+    check(active == 0 && cpu == 0 && mem == 0 && gpu == 0, name + ": everything released");
 }
 
 }
@@ -95,6 +117,14 @@ int main() {
     lopsided.producers = 16;
     lopsided.workers = 1;
     run("mixed", lopsided);
+
+    Config slots;
+    slots.mode = Mode::Slots;
+    for (const char* w : {"empty", "invalid", "mixed", "light"}) run(w, slots);
+    slots.queue = 1;
+    run("burst", slots);
+    slots.slots = 1;
+    run("gpu_busy", slots);
 
     if (failures) return EXIT_FAILURE;
     std::cout << "judge tests passed\n";
