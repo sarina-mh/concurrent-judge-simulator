@@ -5,7 +5,7 @@ LDFLAGS  := -pthread
 SRCS := $(wildcard src/*.cpp)
 OBJS := $(SRCS:src/%.cpp=build/%.o)
 
-.PHONY: all clean test tsan
+.PHONY: all clean test tsan experiments
 
 all: minijudge
 
@@ -58,6 +58,9 @@ tsan: | build
 	timeout 120 ./build/tsan_resources
 	$(CXX) $(CXXFLAGS) -g -fsanitize=thread tests/test_scoreboard.cpp src/scoreboard.cpp src/event_log.cpp -o build/tsan_scoreboard
 	timeout 120 ./build/tsan_scoreboard
+
+experiments: minijudge
+	python3 tools/experiments.py
 
 clean:
 	rm -rf build minijudge

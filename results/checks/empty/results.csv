@@ -1,0 +1,1 @@
+id,user,accepted,cpu,mem,gpu,worker,queue_ms,resource_ms,run_ms,total_ms,commit_wait_ms

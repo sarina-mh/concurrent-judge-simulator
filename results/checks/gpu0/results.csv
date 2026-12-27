@@ -1,0 +1,2 @@
+id,user,accepted,cpu,mem,gpu,worker,queue_ms,resource_ms,run_ms,total_ms,commit_wait_ms
+4,1,0,1,1,0,0,0.006,0.000,15.082,15.088,0.000
