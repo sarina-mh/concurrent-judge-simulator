@@ -1,3 +1,4 @@
+#include <algorithm>
 #include <cstdlib>
 #include <fstream>
 #include <iostream>
@@ -21,7 +22,8 @@ void check(bool ok, const std::string& what) {
 
 // Runs one workload and checks the results and the event log against the input.
 void run(const std::string& workload, const Config& c) {
-    const std::string name = workload + (c.mode == Mode::Slots ? " slots" : " multi") + " q=" + std::to_string(c.queue) + " w=" + std::to_string(c.workers) + " gpu=" + std::to_string(c.gpu);
+    const std::string name = workload + (c.mode == Mode::Slots ? " slots" : " multi") +
+                             (c.board == Board::Rw ? " rw" : " global") + " q=" + std::to_string(c.queue) + " w=" + std::to_string(c.workers) + " gpu=" + std::to_string(c.gpu);
     const auto input = load_workload("workloads/" + workload + ".csv");
     EventLog log;
     const RunReport report = run_judge(c, input, log);
@@ -45,6 +47,18 @@ void run(const std::string& workload, const Config& c) {
     check(report.completed == static_cast<int>(report.results.size()), name + ": completed");
     check(report.accepted == accepted, name + ": accepted");
     check(report.completed + report.rejected == static_cast<int>(input.size()), name + ": total jobs");
+
+    check(report.bad_reads == 0, name + ": inconsistent read");
+    check(report.full_elapsed_ms >= report.elapsed_ms, name + ": elapsed times");
+
+    write_summary("build/summary.csv", c, input.size(), report);
+    std::ifstream summary("build/summary.csv");
+    std::string header, row_text;
+    std::getline(summary, header);
+    std::getline(summary, row_text);
+    check(std::count(header.begin(), header.end(), ',') == 19 &&
+              std::count(row_text.begin(), row_text.end(), ',') == 19,
+          name + ": summary columns");
 
     // Each judged id must go through these events in order; a rejected one only "reject".
     log.write("build/judge_events.csv");
@@ -125,6 +139,23 @@ int main() {
     run("burst", slots);
     slots.slots = 1;
     run("gpu_busy", slots);
+
+    // Every mode and board combination, with busy readers.
+    for (Mode mode : {Mode::Slots, Mode::Multi}) {
+        for (Board board : {Board::Global, Board::Rw}) {
+            Config combo;
+            combo.mode = mode;
+            combo.board = board;
+            combo.readers = 6;
+            combo.read_ms = 5;
+            run("mixed", combo);
+            run("empty", combo);
+            combo.read_ms = 0;
+            run("burst", combo);
+            combo.readers = 0;
+            run("mixed", combo);
+        }
+    }
 
     if (failures) return EXIT_FAILURE;
     std::cout << "judge tests passed\n";

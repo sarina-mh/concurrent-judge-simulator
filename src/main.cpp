@@ -18,15 +18,15 @@ int main(int argc, char* argv[]) {
         const auto submissions = load_workload(config.input);
         std::filesystem::create_directories(config.out);
 
-        if (config.board == Board::Rw) std::cerr << "warning: --board rw is not implemented yet, using global\n";
-
         EventLog log;
         const RunReport report = run_judge(config, submissions, log);
         log.write(config.out + "/events.csv");
         write_results(config.out + "/results.csv", report.results);
+        write_summary(config.out + "/summary.csv", config, submissions.size(), report);
 
         std::cout << "input=" << submissions.size() << " rejected=" << report.rejected
                   << " completed=" << report.completed << " accepted=" << report.accepted
+                  << " reads=" << report.reads << " bad_reads=" << report.bad_reads
                   << " elapsed_ms=" << report.elapsed_ms << '\n';
         return 0;
     } catch (const std::exception& e) {

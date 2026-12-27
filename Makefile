@@ -18,7 +18,7 @@ build/%.o: src/%.cpp | build
 build:
 	mkdir -p $@
 
-TESTS := build/test_input build/test_event_log build/test_queue build/test_judge build/test_resources
+TESTS := build/test_input build/test_event_log build/test_queue build/test_judge build/test_resources build/test_scoreboard
 JUDGE := judge resources scoreboard bounded_queue event_log input
 
 test: $(TESTS)
@@ -27,6 +27,7 @@ test: $(TESTS)
 	timeout 60 ./build/test_queue
 	timeout 60 ./build/test_judge
 	timeout 60 ./build/test_resources
+	timeout 60 ./build/test_scoreboard
 
 build/test_input: tests/test_input.cpp build/input.o | build
 	$(CXX) $(CXXFLAGS) $(filter %.cpp %.o,$^) -o $@
@@ -43,6 +44,9 @@ build/test_judge: tests/test_judge.cpp $(JUDGE:%=build/%.o) | build
 build/test_resources: tests/test_resources.cpp build/resources.o build/event_log.o | build
 	$(CXX) $(CXXFLAGS) $(filter %.cpp %.o,$^) -o $@
 
+build/test_scoreboard: tests/test_scoreboard.cpp build/scoreboard.o build/event_log.o | build
+	$(CXX) $(CXXFLAGS) $(filter %.cpp %.o,$^) -o $@
+
 tsan: | build
 	$(CXX) $(CXXFLAGS) -g -fsanitize=thread tests/test_event_log.cpp src/event_log.cpp -o build/tsan_event_log
 	timeout 120 ./build/tsan_event_log
@@ -52,6 +56,8 @@ tsan: | build
 	timeout 120 ./build/tsan_judge
 	$(CXX) $(CXXFLAGS) -g -fsanitize=thread tests/test_resources.cpp src/resources.cpp src/event_log.cpp -o build/tsan_resources
 	timeout 120 ./build/tsan_resources
+	$(CXX) $(CXXFLAGS) -g -fsanitize=thread tests/test_scoreboard.cpp src/scoreboard.cpp src/event_log.cpp -o build/tsan_scoreboard
+	timeout 120 ./build/tsan_scoreboard
 
 clean:
 	rm -rf build minijudge
